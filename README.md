@@ -4,6 +4,7 @@
 [![npm](https://tabnas.github.io/status/badges/chess-npm.svg)](https://www.npmjs.com/package/@tabnas/chess)
 [![CI](https://github.com/tabnas/chess/actions/workflows/ci.yml/badge.svg)](https://github.com/tabnas/chess/actions/workflows/ci.yml)
 [![go](https://tabnas.github.io/status/badges/chess-go.svg)](https://pkg.go.dev/github.com/tabnas/chess/go)
+[![crates.io](https://tabnas.github.io/status/badges/chess-crate.svg)](https://crates.io/crates/tabnas-chess)
 [![tabnas standard](https://tabnas.github.io/status/badges/chess-standard.svg)](https://tabnas.github.io/status/)
 <!-- /tabnas-badges -->
 
