@@ -71,23 +71,12 @@ terminal and `NO_COLOR` gate and declares the window.
 `tabnas-chess` is on crates.io, and so is the engine crate it depends on,
 `tabnas-parser`: add it to a project with `cargo add tabnas-chess`.
 
-The `Cargo.toml` in this repository is not the published one, though. It
-reaches the engine by path, as a sibling checkout:
-
-```text
-<workspace>/
-  parser/rs/     # github.com/tabnas/parser
-  chess/rs/      # this crate
-```
-
-That is the sibling layout the tabnas folder uses for the TypeScript and
-Go sides too, where the wiring is optional. Here the crate needs it to
-build at all, and no CI check compiles this crate on a push or pull
-request, so the checkout is yours to provide. Clone `tabnas/parser` next to
-`tabnas/chess` and `cargo build` works; move it and the path in
-`Cargo.toml` is the one line to change. The release workflow swaps that
-path for the engine's newest crates.io version when it publishes this
-crate.
+The `Cargo.toml` in this repository takes the engine from crates.io in
+the same way, at the version `Cargo.lock` records, so `cargo build` needs
+no other checkout. No CI check compiles this crate on a push or pull
+request. `make test-rs`, from the repository root, is its gate: it runs
+every cargo command with `--locked`, so a change to the dependencies
+that leaves `Cargo.lock` behind fails there.
 
 ## What differs from the other two ports
 

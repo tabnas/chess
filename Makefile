@@ -66,17 +66,20 @@ tidy-go:
 	cd go && go mod tidy
 
 # --- Rust (crate in rs/) ---
-# Depends on a sibling checkout of tabnas/parser for the engine crate:
-# rs/Cargo.toml names it by path, although it is on crates.io as
-# tabnas-parser. See rs/README.md.
+# The engine comes from crates.io as tabnas-parser, at the version
+# rs/Cargo.lock records. No workflow compiles the crate, so test-rs is its
+# gate, and every cargo command that resolves runs `--locked`: cargo
+# refuses to change the committed lock, so moving the engine to a newer
+# release is a commit of rs/Cargo.toml and rs/Cargo.lock together. See
+# rs/README.md.
 build-rs:
-	cd rs && cargo build --all-targets
+	cd rs && cargo build --locked --all-targets
 
 test-rs:
-	cd rs && cargo test --all-targets
-	cd rs && cargo test --doc
-	cd rs && cargo clippy --all-targets --all-features -- -D warnings
-	cd rs && cargo fmt --all --check
+	cd rs && cargo test --locked --all-targets
+	cd rs && cargo test --locked --doc
+	cd rs && cargo clippy --locked --all-targets --all-features -- -D warnings
+	cd rs && cargo fmt --check
 
 clean-rs:
 	cd rs && cargo clean

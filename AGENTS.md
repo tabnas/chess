@@ -70,6 +70,30 @@ script or loop you write, and anything sent to the background.
 
 A quick command that finishes within 30 seconds needs nothing extra.
 
+## Core principle: every port depends on published releases
+
+**Every port depends only on published releases of its dependencies.**
+This is the maintainer's instruction: "for all ports, ts,go,rs, each
+repo MUST use public published versions of deps". It covers TypeScript,
+Go and Rust alike, and every manifest this repository commits:
+
+- **A committed manifest names a published version**: an npm range that
+  the npm registry resolves, a Go module version on the module proxy, a
+  crates.io version. Never a `file:`, `link:` or `portal:` specifier or
+  a bare path, a `replace` that leaves this repository, a committed
+  `go.work`, or a Cargo `path` that leaves this repository. A path inside
+  this repository, to a harness or a benchmark of its own, names no
+  other repository and stays.
+- **CI resolves what a consumer resolves.** Every workflow builds and
+  tests this repository against the registries, at the versions its
+  manifests and lockfiles name. None clones, links or builds another
+  repository in place of a dependency.
+- **A change in another repository arrives by its release.** It is
+  published there first, and this repository's manifest then moves to
+  that release, its latest, as the first core principle has it. A
+  sibling checkout linked for local work is never committed, and a test
+  passed against one says nothing of what a consumer installs.
+
 ## What this project is
 
 `@tabnas/chess` is a **grammar plugin** that parses chess notation: PGN
@@ -131,7 +155,7 @@ an inferred field would make the parser a chess engine, and a bad one.
 | [`ts/embed-translate.js`](ts/embed-translate.js) | Copies the manifest, the render and the transducer part into every runtime: `ts/src/translate.ts` (generated, exported as `translate()`), `go/translate/` (`go:embed`, `Translate()` in `go/translate.go`) and `rs/translate/` (`include_str!`, `translate()` in `rs/src/lib.rs`). Runs in `npm run embed`, after `embed-grammar.js`; `ts/test/translate.test.ts`, `go/translate_test.go` and `rs/tests/translate_test.rs` hold the copies to the files, so change the files at the root and run the embed. |
 | [`ts/`](ts/) | **Canonical** TypeScript implementation — the `@tabnas/chess` package. Plugin in `src/chess.ts`. Peer-depends on `@tabnas/parser`. |
 | [`go/`](go/) | Go port — `github.com/tabnas/chess/go` (`const VERSION` in `go/chess.go`). Requires the published `github.com/tabnas/parser/go` (no `replace` directive). |
-| [`rs/`](rs/) | Rust port — the `tabnas-chess` crate (`pub const VERSION` in `rs/src/lib.rs`), published to crates.io. The engine crate is on crates.io too, as `tabnas-parser`, but the committed manifest stays path-only: the engine is a **path dependency on a sibling checkout** of `tabnas/parser`, `tabnas = { package = "tabnas-parser", path = "../../parser/rs" }`, which `crates-release.yml` rewrites into a crates.io requirement when it publishes. See [`rs/README.md`](rs/README.md). |
+| [`rs/`](rs/) | Rust port — the `tabnas-chess` crate (`pub const VERSION` in `rs/src/lib.rs`), published to crates.io. The engine crate comes from crates.io too, as `tabnas-parser`: `tabnas = { package = "tabnas-parser", version = "0.12.22" }`, at the version `rs/Cargo.lock` records. See [`rs/README.md`](rs/README.md). |
 | [`test/spec/`](test/spec/) | Shared `.tsv` conformance fixtures. **All three** runtimes auto-discover and run every file here, so adding one covers TypeScript, Go and Rust together. See [`test/AGENTS.md`](test/AGENTS.md). |
 | [`ts/test/`](ts/test/) | `chess.test.ts` (what a fixture cannot express), `parity.test.ts` (the fixtures), `reader.test.ts` (a parse from a reader against the same text whole), `debug-model.test.ts` (grammar shape via `@tabnas/debug`), `doc-examples.test.ts` (runs `// =>` assertions in the docs), `perf.test.ts`, `version.test.ts`, `port-deps.test.ts` (the three ports depend on the same tabnas repos, ADR-24; stamped from admin), `translate.test.ts` (the translation parts vs the files), and `docs.test.js` (the fast half of the prose gate, run by `npm test` straight from `test/`). |
 | [`go/chess_test.go`](go/chess_test.go), [`go/parity_test.go`](go/parity_test.go) | The same in-language cases and the same `.tsv` fixtures. `go/reader_test.go` parses from a reader, `go/version_test.go` checks the Go `const VERSION` against `ts/package.json`, and `go/translate_test.go` the translation parts against the files. |
@@ -343,16 +367,19 @@ go test ./...          # the shared fixtures, plus a Go-side suite
 Rust (from `rs/`):
 
 ```bash
-cargo build --all-targets
-cargo test --all-targets   # the shared fixtures, plus a Rust-side suite
-cargo test --doc           # `--all-targets` does NOT run doctests
-cargo clippy --all-targets --all-features -- -D warnings
-cargo fmt --all --check
+cargo build --locked --all-targets
+cargo test --locked --all-targets   # the shared fixtures, plus a Rust-side suite
+cargo test --locked --doc           # `--all-targets` does NOT run doctests
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo fmt --check
 ```
 
-The Rust crate needs a sibling checkout of `tabnas/parser` beside this
-repo: `rs/Cargo.toml` reaches the engine crate by path (`../../parser/rs`),
-not from crates.io, although `tabnas-parser` is published there. See
+The Rust crate takes the engine from crates.io, as `tabnas-parser`, at the
+version the committed `rs/Cargo.lock` records, so it needs no other
+checkout. `--locked` makes cargo refuse to change that lock: moving the
+engine to a newer release is a commit of `rs/Cargo.toml` and
+`rs/Cargo.lock` together. No workflow compiles the crate, so `make
+test-rs`, which runs the commands above, is its gate. See
 [`rs/README.md`](rs/README.md).
 
 The repo-root [`Makefile`](Makefile) wraps all four sides: `make
@@ -472,9 +499,9 @@ The steps, in order:
    The Rust crate ships with the release too. Once the Go tag is on the
    remote, `release.yml`'s `crates` job hands it to `crates-release.yml`,
    which publishes `rs/` from that tag to crates.io over OIDC trusted
-   publishing. It first rewrites the path dependency on the engine into a
-   requirement on `tabnas-parser`'s newest stable crates.io version, so
-   `cargo publish` verify-builds against what a consumer gets. It skips a
+   publishing. `rs/Cargo.toml` already names the engine by its crates.io
+   version, so the crate publishes as committed, `--locked`, and `cargo
+   publish` verify-builds against what a consumer gets. It skips a
    version crates.io already has. A failed crates publish blocks and
    unpublishes nothing: re-run that job to repair it. Regenerate
    `rs/Cargo.lock` after the bump (`cd rs && cargo update --workspace`)
@@ -657,18 +684,12 @@ re-dispatch.
 ### Never commit the local wiring
 
 Testing against unreleased siblings means symlinked `node_modules`,
-`replace` directives and a workspace. None of it may reach a commit, and
-`git add -A` is how it does.
+`replace` directives, a workspace and a Cargo `path`. None of it may
+reach a commit, and `git add -A` is how it does:
 
-**`rs/Cargo.toml`'s path dependency is the exception, and it is
-deliberate.** The engine crate is on crates.io, but the committed
-manifest stays path-only, so that no CI run turns red on the day the
-engine's minor version moves (the reason `crates-release.yml` gives).
-That workflow swaps the path for a crates.io requirement only in the
-copy it publishes. A sibling checkout is therefore not a local
-workaround for the Rust side: it is how the crate resolves in a working
-tree. Leave it. Everything below is still forbidden:
-
+- A `path` to a sibling crate in `rs/Cargo.toml`. A consumer resolves the
+  engine from crates.io, and `make test-rs` runs cargo `--locked`, so a
+  lock written against a path fails there too.
 - `go mod edit -replace …=/abs/path` — CI reports it as `replacement
   directory /… does not exist`.
 - **`go.sum`, after the replace comes out.** A `replace` makes the sibling's
